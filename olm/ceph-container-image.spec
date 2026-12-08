@@ -52,5 +52,5 @@ podman save -o %{_name}.tar %{ceph_tag}
 /usr/local/share/olcne/%{_name}.tar
 
 %changelog
-* Fri Oct 09 2026 Oracle Cloud Native Environment Authors <noreply@oracle.com> - 19.2.7-1
+* Tue Dec 08 2026 Oracle Cloud Native Environment Authors <noreply@oracle.com> - 19.2.7-1
 - Added Oracle specific files for 19.2.7
