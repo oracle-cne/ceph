@@ -1,6 +1,6 @@
-diff --git a/container/build.sh b/container/build.sh
-index e43179a4c597609255a7ef58dc289a8c108f3959..e44f453aed159bc8dc8ac0a8816a0d5470243cd9 100755
---- a/container/build.sh
+{{{ $customRepoArg := and (eq .major "19") (eq .minor "2") (ge (int .patch) 7) }}}diff --git a/container/build.sh b/container/build.sh
+{{{ if not $customRepoArg }}}index e43179a4c597609255a7ef58dc289a8c108f3959..e44f453aed159bc8dc8ac0a8816a0d5470243cd9 100755
+{{{ end }}}--- a/container/build.sh
 +++ b/container/build.sh
 @@ -28,17 +28,44 @@ CONTAINER_REPO_PASSWORD
  PRERELEASE_USERNAME for download.ceph.com:/prerelease/ceph
@@ -56,7 +56,7 @@ index e43179a4c597609255a7ef58dc289a8c108f3959..e44f453aed159bc8dc8ac0a8816a0d54
  # podman build only supports secret files.
  # This must be removed after podman build
  touch prerelease.secret.txt
-@@ -113,15 +142,21 @@ echo -e "\
+@@ -113,{{{ if $customRepoArg }}}16 +142,22{{{ else }}}15 +142,21{{{ end }}} @@ echo -e "\
      PRERELEASE_USERNAME=${PRERELEASE_USERNAME}\n
      PRERELEASE_PASSWORD=${PRERELEASE_PASSWORD}\n " > prerelease.secret.txt
  
@@ -67,15 +67,17 @@ index e43179a4c597609255a7ef58dc289a8c108f3959..e44f453aed159bc8dc8ac0a8816a0d54
 -    --build-arg CEPH_REF=${BRANCH:-main} \
 -    --build-arg OSD_FLAVOR=${FLAVOR:-default} \
 -    --build-arg CI_CONTAINER=${CI_CONTAINER:-default} \
--    --secret=id=prerelease_creds,src=./prerelease.secret.txt \
--    2>&1 
+{{{ if $customRepoArg }}}-    --build-arg CUSTOM_CEPH_REPO_URL="${CUSTOM_CEPH_REPO_URL}" \
+{{{ end }}}-    --secret=id=prerelease_creds,src=./prerelease.secret.txt \
+-    2>&1{{{ if not $customRepoArg }}} {{{ end }}}
 +build_args+=(
 +    --pull=newer
 +    --squash
 +    -f "${CFILE}"
 +    -t build.sh.output
 +    --build-arg "FROM_IMAGE=${FROM_IMAGE:-container-registry.oracle.com/os/oraclelinux:9}"
-+    --build-arg "CEPH_SHA1=${CEPH_SHA1}"
+{{{ if $customRepoArg }}}+    --build-arg "CUSTOM_CEPH_REPO_URL=${CUSTOM_CEPH_REPO_URL}"
+{{{ end }}}+    --build-arg "CEPH_SHA1=${CEPH_SHA1}"
 +    --build-arg "CEPH_GIT_REPO=${CEPH_GIT_REPO}"
 +    --build-arg "CEPH_REF=${BRANCH:-main}"
 +    --build-arg "OSD_FLAVOR=${FLAVOR:-default}"
@@ -87,7 +89,7 @@ index e43179a4c597609255a7ef58dc289a8c108f3959..e44f453aed159bc8dc8ac0a8816a0d54
  
  rm ./prerelease.secret.txt
  
-@@ -209,4 +244,3 @@ else
+@@ {{{ if $customRepoArg }}}-210,4 +245,3{{{ else }}}-209,4 +244,3{{{ end }}} @@ else
          fi
      fi
  fi
