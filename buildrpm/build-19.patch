@@ -96,7 +96,6 @@ index 4af3f04b398..a47b5a3f819 100644
  %if %{with cmake_verbose_logging}
  cat ./CMakeFiles/CMakeOutput.log
 diff --git a/container/Containerfile b/container/Containerfile
-index 9a5a88e76a1..bbb7c6fcac4 100644
 --- a/container/Containerfile
 +++ b/container/Containerfile
 @@ -1,4 +1,4 @@
@@ -105,46 +104,73 @@ index 9a5a88e76a1..bbb7c6fcac4 100644
  FROM $FROM_IMAGE
  
  # allow FROM_IMAGE to be visible inside this stage
-@@ -73,32 +73,17 @@ RUN set -ex && \
+@@ -55,7 +55,7 @@
+     source /etc/os-release; \
+     MAJOR="${VERSION_ID%%.*}"; \
+     case "${ID}" in \
+-      centos)    DIST_PATH="centos/${MAJOR}" ;; \
++      centos|ol) DIST_PATH="centos/${MAJOR}" ;; \
+       rocky)     DIST_PATH="rocky/${MAJOR}" ;; \
+       almalinux) DIST_PATH="almalinux/${MAJOR}" ;; \
+       *) echo "Unsupported base: ID=${ID} VERSION_ID=${VERSION_ID}" >&2; exit 1 ;; \
+@@ -110,50 +110,17 @@
              ;;\
      esac
  
 -# Ceph repo
 -RUN --mount=type=secret,id=prerelease_creds set -ex && \
+-    source /etc/ceph-distro.env && \
+-    if [ "$CUSTOM_CEPH_REPO_URL" ]; then \
+-        curl -L -o /tmp/custom-ceph.repo "$CUSTOM_CEPH_REPO_URL" && \
+-        mv /tmp/custom-ceph.repo  /etc/yum.repos.d/custom-ceph.repo && \
+-        exit 0 ; \
+-    fi && \
 -    rpm --import 'https://download.ceph.com/keys/release.asc' && \
 -    ARCH=$(arch); if [ "${ARCH}" == "aarch64" ]; then ARCH="arm64"; fi ;\
 -    IS_RELEASE=0 ;\
 -    if [[ "${CI_CONTAINER}" == "true" ]] ; then \
 -        # TODO: this can return different ceph builds (SHA1) for x86 vs. arm runs. is it important to fix?
--        REPO_URL=$(curl -fs "https://shaman.ceph.com/api/search/?project=ceph&distros=centos/9/${ARCH}&flavor=${OSD_FLAVOR}&ref=${CEPH_REF}&sha1=latest" | jq -r .[0].url) ;\
+-        REPO_URL=$(curl -fs "https://shaman.ceph.com/api/search/?project=ceph&distros=${DIST_PATH}/${ARCH}&flavor=${OSD_FLAVOR}&ref=${CEPH_REF}&sha1=latest" | jq -r .[0].url) ;\
 -    else \
 -        IS_RELEASE=1 ;\
 -        source /run/secrets/prerelease_creds; \
--        REPO_URL="https://${PRERELEASE_USERNAME}:${PRERELEASE_PASSWORD}@download.ceph.com/prerelease/ceph/rpm-${CEPH_REF}/el9/" ;\
+-        REPO_URL="https://${PRERELEASE_USERNAME}:${PRERELEASE_PASSWORD}@download.ceph.com/prerelease/ceph/rpm-${CEPH_REF}/${EL_VER}/" ;\
 -    fi && \
--    rpm -Uvh "$REPO_URL/noarch/ceph-release-1-${IS_RELEASE}.el9.noarch.rpm" ; \
+-    # Trim trailing slashes
+-    REPO_URL="${REPO_URL%/}" && \
+-    if [[ "$REPO_URL" == */pulp/content/* ]] ; then \
+-        # Pulp nests packages under noarch/Packages/<first-letter>/
+-        CEPH_RELEASE_RPM="$REPO_URL/noarch/Packages/c/ceph-release-1-${IS_RELEASE}.${EL_VER}.noarch.rpm" ; \
+-    else \
+-        # chacra serves packages flat under noarch/
+-        CEPH_RELEASE_RPM="$REPO_URL/noarch/ceph-release-1-${IS_RELEASE}.${EL_VER}.noarch.rpm" ; \
+-    fi && \
+-    rpm -Uvh "$CEPH_RELEASE_RPM" ; \
 -    if [[ "$IS_RELEASE" == 1 ]] ; then \
 -        sed -i "s;http://download.ceph.com/;https://${PRERELEASE_USERNAME}:${PRERELEASE_PASSWORD}@download.ceph.com/prerelease/ceph/;" /etc/yum.repos.d/ceph.repo ; \
 -        dnf clean expire-cache ; \
 -    fi
 +# Ceph version
 +ARG CEPH_VERSION="19.2.1"
- 
 +# Ceph repo rpm
 +RUN dnf config-manager --enable ol9_codeready_builder && \
 +    dnf install -y ceph-$CEPH_VERSION
+
  
  # Copr repos
  # scikit for mgr-diskprediction-local
  # ref: https://github.com/ceph/ceph-container/pull/1821
--RUN \
--    dnf install -y --setopt=install_weak_deps=False dnf-plugins-core && \
--    dnf copr enable -y tchaikov/python-scikit-learn
+-RUN set -euo pipefail; \
+-    source /etc/ceph-distro.env; \
+-    if [ "$MAJOR" -le 9 ]; then \
+-        dnf install -y --setopt=install_weak_deps=False dnf-plugins-core && \
+-        dnf copr enable -y tchaikov/python-scikit-learn; \
+-    fi
 +RUN dnf install -y --setopt=install_weak_deps=False dnf-plugins-core
  
  # Update package mgr
  RUN dnf update -y --setopt=install_weak_deps=False
-@@ -168,15 +153,12 @@ RUN echo "systemd-udev" >> packages.txt
+@@ -229,15 +196,12 @@
  #       ref: https://github.com/ceph/ceph-container/pull/2013#issuecomment-1248606472
  RUN echo "gdisk hostname procps-ng sg3_utils e2fsprogs lvm2 gcc" >> packages.txt
  
